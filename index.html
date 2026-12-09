@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312100e'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23ff6a4a' stroke-width='2.5'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #100e0c;
+    --ink: #f4efe6;
+    --muted: #9c9488;
+    --faint: #6d665c;
+    --line: rgba(244, 239, 230, 0.12);
+    --card: rgba(26, 23, 20, 0.78);
+    --accent: #ff6a4a;
+    --accent-soft: rgba(255, 106, 74, 0.16);
+    --shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    --font: "Segoe UI", "Avenir Next", "Helvetica Neue", sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font);
+    background: var(--bg);
+    min-height: 100%;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+
+  .atmosphere {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 15% -10%, var(--accent-soft), transparent 60%),
+      radial-gradient(700px 480px at 110% 110%, rgba(140, 164, 255, 0.08), transparent 55%),
+      radial-gradient(500px 400px at 70% 20%, rgba(62, 207, 178, 0.05), transparent 50%);
+    transition: background 0.6s ease;
+  }
+
+  .grain {
+    position: fixed;
+    inset: -20%;
+    pointer-events: none;
+    opacity: 0.18;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+    mix-blend-mode: overlay;
+  }
+
+  .app {
+    position: relative;
+    width: min(440px, calc(100vw - 32px));
+    padding: 28px 28px 24px;
+    border-radius: 28px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(18px);
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    letter-spacing: 0.18em;
+    font-size: 12px;
+    font-weight: 650;
+    text-transform: uppercase;
+  }
+
+  .brand i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+    display: block;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+  }
+  .icon-btn:hover { background: rgba(244, 239, 230, 0.06); }
+  .icon-btn[aria-pressed="false"] { color: var(--faint); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  .modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--line);
+  }
+
+  .modes button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 6px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: color 0.2s, background 0.2s;
+  }
+  .modes button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  .modes button:hover { color: var(--ink); }
+
+  .dial {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 28px auto 8px;
+  }
+
+  .dial svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .track {
+    fill: none;
+    stroke: rgba(244, 239, 230, 0.08);
+    stroke-width: 8;
+  }
+
+  .progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke 0.45s ease;
+    filter: drop-shadow(0 0 8px var(--accent-soft));
+  }
+
+  .face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .time {
+    font-family: var(--serif);
+    font-size: 76px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .phase {
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .session {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 22px;
+  }
+
+  .pips { display: flex; gap: 7px; }
+  .pips span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(244, 239, 230, 0.16);
+  }
+  .pips span.on { background: var(--accent); }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .primary, .ghost {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 999px;
+    height: 52px;
+  }
+
+  .primary {
+    flex: 1;
+    border: 0;
+    background: var(--ink);
+    color: #16130f;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    transition: transform 0.15s ease, opacity 0.15s;
+  }
+  .primary:hover { transform: translateY(-1px); }
+  .primary:active { transform: translateY(0); }
+
+  .ghost {
+    padding: 0 22px;
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .ghost:hover { background: rgba(244, 239, 230, 0.06); }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    color: var(--faint);
+    font-size: 13px;
+  }
+
+  footer button {
+    background: none;
+    border: 0;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    padding: 0;
+  }
+  footer button:hover { color: var(--ink); }
+
+  .settings {
+    display: none;
+    margin-top: 16px;
+    padding-top: 4px;
+  }
+  .settings.open { display: grid; gap: 10px; }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .row span { color: var(--muted); font-size: 14px; }
+
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stepper button {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 18px;
+    cursor: pointer;
+  }
+  .stepper button:hover { background: rgba(244, 239, 230, 0.06); }
+  .stepper b {
+    min-width: 28px;
+    text-align: center;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%) translateY(12px);
+    background: var(--ink);
+    color: #16130f;
+    padding: 12px 18px;
+    border-radius: 999px;
+    font-weight: 650;
+    font-size: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .done .progress { animation: pulse 1s ease; }
+  @keyframes pulse {
+    0% { filter: drop-shadow(0 0 0 var(--accent)); }
+    40% { filter: drop-shadow(0 0 16px var(--accent)); }
+    100% { filter: drop-shadow(0 0 8px var(--accent-soft)); }
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  @media (max-width: 420px) {
+    .time { font-size: 64px; }
+    .dial { width: 240px; height: 240px; }
+    .modes button { font-size: 12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .done .progress, .progress, .toast, .atmosphere { transition: none; animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="atmosphere" id="atmosphere"></div>
+  <div class="grain"></div>
+
+  <main class="app">
+    <header>
+      <div class="brand"><i></i> Pomodoro</div>
+      <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Звук включён" title="Звук">
+        <svg id="soundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 10v4h3l5 4V6L7 10H4z"/>
+          <path d="M16 9.5a3.5 3.5 0 010 5"/>
+          <path d="M18.2 7.2a6.5 6.5 0 010 9.6"/>
+        </svg>
+        <svg id="soundOff" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 10v4h3l5 4V6L7 10H4z"/>
+          <path d="M17 10l4 4M21 10l-4 4"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="modes" role="tablist" aria-label="Режим">
+      <button type="button" data-mode="focus" aria-pressed="true">Фокус</button>
+      <button type="button" data-mode="short" aria-pressed="false">Перерыв</button>
+      <button type="button" data-mode="long" aria-pressed="false">Длинный</button>
+    </div>
+
+    <div class="dial" id="dial">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="52"></circle>
+        <circle class="progress" id="ring" cx="60" cy="60" r="52"></circle>
+      </svg>
+      <div class="face">
+        <div class="time" id="time">25:00</div>
+        <div class="phase" id="phase">Фокус</div>
+      </div>
+    </div>
+
+    <div class="session">
+      <div class="pips" id="pips" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <span id="sessionLabel">сессия 1 из 4</span>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="toggle" type="button">Старт</button>
+      <button class="ghost" id="reset" type="button">Сброс</button>
+    </div>
+
+    <footer>
+      <span id="today">сегодня · 0</span>
+      <button type="button" id="settingsBtn" aria-expanded="false">Настройки</button>
+    </footer>
+
+    <div class="settings" id="settings">
+      <div class="row">
+        <span>Фокус, мин</span>
+        <div class="stepper">
+          <button type="button" data-key="focus" data-dir="-1" aria-label="Меньше фокус">−</button>
+          <b id="min-focus">25</b>
+          <button type="button" data-key="focus" data-dir="1" aria-label="Больше фокус">+</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>Короткий перерыв</span>
+        <div class="stepper">
+          <button type="button" data-key="short" data-dir="-1" aria-label="Меньше короткий перерыв">−</button>
+          <b id="min-short">5</b>
+          <button type="button" data-key="short" data-dir="1" aria-label="Больше короткий перерыв">+</button>
+        </div>
+      </div>
+      <div class="row">
+        <span>Длинный перерыв</span>
+        <div class="stepper">
+          <button type="button" data-key="long" data-dir="-1" aria-label="Меньше длинный перерыв">−</button>
+          <b id="min-long">15</b>
+          <button type="button" data-key="long" data-dir="1" aria-label="Больше длинный перерыв">+</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+const MODES = {
+  focus: { label: "Фокус", accent: "#ff6a4a", soft: "rgba(255, 106, 74, 0.18)" },
+  short: { label: "Перерыв", accent: "#3ecfb2", soft: "rgba(62, 207, 178, 0.18)" },
+  long:  { label: "Длинный", accent: "#8aa4ff", soft: "rgba(138, 164, 255, 0.18)" }
+};
+
+const LIMITS = { focus: [1, 90], short: [1, 30], long: [1, 60] };
+const DEFAULTS = { focus: 25, short: 5, long: 15 };
+
+const ring = document.getElementById("ring");
+const C = 2 * Math.PI * 52;
+ring.style.strokeDasharray = String(C);
+
+const els = {
+  time: document.getElementById("time"),
+  phase: document.getElementById("phase"),
+  toggle: document.getElementById("toggle"),
+  reset: document.getElementById("reset"),
+  pips: document.getElementById("pips"),
+  sessionLabel: document.getElementById("sessionLabel"),
+  today: document.getElementById("today"),
+  toast: document.getElementById("toast"),
+  dial: document.getElementById("dial"),
+  soundBtn: document.getElementById("soundBtn"),
+  soundOn: document.getElementById("soundOn"),
+  soundOff: document.getElementById("soundOff"),
+  settings: document.getElementById("settings"),
+  settingsBtn: document.getElementById("settingsBtn")
+};
+
+const state = {
+  mode: "focus",
+  minutes: load("pomodoro-minutes", DEFAULTS),
+  remaining: 0,
+  running: false,
+  endAt: 0,
+  timer: 0,
+  round: 0,
+  sound: load("pomodoro-sound", true),
+  today: loadToday(),
+  audio: null
+};
+
+state.remaining = state.minutes.focus * 60;
+applySoundButton();
+paint();
+
+function load(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function save(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
+function loadToday() {
+  const data = load("pomodoro-today", { date: "", count: 0 });
+  const today = new Date().toISOString().slice(0, 10);
+  if (data.date !== today) return { date: today, count: 0 };
+  return data;
+}
+
+function fmt(total) {
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+
+function paint() {
+  const meta = MODES[state.mode];
+  const total = state.minutes[state.mode] * 60;
+  const left = state.remaining;
+  const elapsedRatio = total === 0 ? 1 : 1 - left / total;
+
+  els.time.textContent = fmt(left);
+  els.phase.textContent = meta.label;
+  ring.style.strokeDashoffset = String(C * elapsedRatio);
+  document.documentElement.style.setProperty("--accent", meta.accent);
+  document.documentElement.style.setProperty("--accent-soft", meta.soft);
+
+  document.querySelectorAll(".modes button").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.mode === state.mode));
+  });
+
+  const inCycle = state.round % 4;
+  const cycleDone = state.mode === "long" && inCycle === 0 && state.round > 0;
+  const filled = cycleDone ? 4 : inCycle;
+  [...els.pips.children].forEach((pip, i) => pip.classList.toggle("on", i < filled));
+  els.sessionLabel.textContent = cycleDone
+    ? "цикл завершён"
+    : state.mode === "focus"
+      ? "сессия " + (inCycle + 1) + " из 4"
+      : "сделано " + inCycle + " из 4";
+  els.today.textContent = "сегодня · " + state.today.count;
+  els.toggle.textContent = state.running ? "Пауза" : "Старт";
+  document.title = state.running || left !== total
+    ? fmt(left) + " — " + meta.label
+    : "Pomodoro";
+
+  ["focus", "short", "long"].forEach((key) => {
+    document.getElementById("min-" + key).textContent = String(state.minutes[key]);
+  });
+}
+
+function unlockAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!state.audio) state.audio = new Ctx();
+  if (state.audio.state === "suspended") state.audio.resume();
+  return state.audio;
+}
+
+function chime() {
+  if (!state.sound) return;
+  const ctx = unlockAudio();
+  if (!ctx) return;
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  const now = ctx.currentTime + 0.02;
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    const start = now + i * 0.16;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.85);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.9);
+  });
+}
+
+function showToast(text) {
+  els.toast.textContent = text;
+  els.toast.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => els.toast.classList.remove("show"), 2600);
+}
+
+function start() {
+  if (state.running) return;
+  unlockAudio();
+  state.running = true;
+  state.endAt = Date.now() + state.remaining * 1000;
+  state.timer = setInterval(tick, 200);
+  paint();
+}
+
+function pause() {
+  if (!state.running) return;
+  tick();
+  state.running = false;
+  clearInterval(state.timer);
+  paint();
+}
+
+function tick() {
+  const left = Math.max(0, Math.round((state.endAt - Date.now()) / 1000));
+  state.remaining = left;
+  paint();
+  if (left <= 0) finish();
+}
+
+function finish() {
+  clearInterval(state.timer);
+  state.running = false;
+  state.remaining = 0;
+  paint();
+  chime();
+  els.dial.classList.add("done");
+  setTimeout(() => els.dial.classList.remove("done"), 1000);
+
+  if (state.mode === "focus") {
+    state.round += 1;
+    state.today.count += 1;
+    save("pomodoro-today", state.today);
+    const longBreak = state.round % 4 === 0;
+    showToast(longBreak ? "Четыре сессии. Длинный перерыв." : "Фокус завершён. Короткий перерыв.");
+    setMode(longBreak ? "long" : "short", false);
+  } else {
+    showToast("Перерыв окончен. Время фокуса.");
+    setMode("focus", false);
+  }
+}
+
+function setMode(mode, manual) {
+  if (state.running) pause();
+  state.mode = mode;
+  state.remaining = state.minutes[mode] * 60;
+  if (manual && mode === "focus") {
+    /* keep round */
+  }
+  paint();
+}
+
+function reset() {
+  pause();
+  state.remaining = state.minutes[state.mode] * 60;
+  paint();
+}
+
+function applySoundButton() {
+  els.soundBtn.setAttribute("aria-pressed", String(state.sound));
+  els.soundBtn.setAttribute("aria-label", state.sound ? "Звук включён" : "Звук выключен");
+  els.soundOn.hidden = !state.sound;
+  els.soundOff.hidden = state.sound;
+}
+
+els.toggle.addEventListener("click", () => {
+  if (state.running) pause();
+  else start();
+});
+
+els.reset.addEventListener("click", reset);
+
+document.querySelectorAll(".modes button").forEach((btn) => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode, true));
+});
+
+els.soundBtn.addEventListener("click", () => {
+  state.sound = !state.sound;
+  save("pomodoro-sound", state.sound);
+  applySoundButton();
+  if (state.sound) chime();
+});
+
+els.settingsBtn.addEventListener("click", () => {
+  const open = els.settings.classList.toggle("open");
+  els.settingsBtn.setAttribute("aria-expanded", String(open));
+});
+
+document.querySelectorAll(".stepper button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.key;
+    const [min, max] = LIMITS[key];
+    const next = Math.min(max, Math.max(min, state.minutes[key] + Number(btn.dataset.dir)));
+    state.minutes[key] = next;
+    save("pomodoro-minutes", state.minutes);
+    if (!state.running && state.mode === key) {
+      state.remaining = next * 60;
+    }
+    paint();
+  });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && e.target === document.body) {
+    e.preventDefault();
+    els.toggle.click();
+  }
+});
+</script>
+</body>
+</html>
