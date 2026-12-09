@@ -105,6 +105,9 @@
   .icon-btn:hover { background: rgba(244, 239, 230, 0.06); }
   .icon-btn[aria-pressed="false"] { color: var(--faint); }
   .icon-btn svg { width: 18px; height: 18px; }
+  .icon-btn .off { display: none; }
+  .icon-btn.is-muted .on { display: none; }
+  .icon-btn.is-muted .off { display: block; }
 
   .modes {
     display: grid;
@@ -353,12 +356,12 @@
     <header>
       <div class="brand"><i></i> Pomodoro</div>
       <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Звук включён" title="Звук">
-        <svg id="soundOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 10v4h3l5 4V6L7 10H4z"/>
           <path d="M16 9.5a3.5 3.5 0 010 5"/>
           <path d="M18.2 7.2a6.5 6.5 0 010 9.6"/>
         </svg>
-        <svg id="soundOff" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 10v4h3l5 4V6L7 10H4z"/>
           <path d="M17 10l4 4M21 10l-4 4"/>
         </svg>
@@ -454,8 +457,6 @@ const els = {
   toast: document.getElementById("toast"),
   dial: document.getElementById("dial"),
   soundBtn: document.getElementById("soundBtn"),
-  soundOn: document.getElementById("soundOn"),
-  soundOff: document.getElementById("soundOff"),
   settings: document.getElementById("settings"),
   settingsBtn: document.getElementById("settingsBtn")
 };
@@ -641,8 +642,7 @@ function reset() {
 function applySoundButton() {
   els.soundBtn.setAttribute("aria-pressed", String(state.sound));
   els.soundBtn.setAttribute("aria-label", state.sound ? "Звук включён" : "Звук выключен");
-  els.soundOn.hidden = !state.sound;
-  els.soundOff.hidden = state.sound;
+  els.soundBtn.classList.toggle("is-muted", !state.sound);
 }
 
 els.toggle.addEventListener("click", () => {
