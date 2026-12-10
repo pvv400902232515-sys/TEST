@@ -1,693 +1,1037 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pomodoro</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312100e'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23ff6a4a' stroke-width='2.5'/%3E%3C/svg%3E">
-<style>
-  :root {
-    --bg: #100e0c;
-    --ink: #f4efe6;
-    --muted: #9c9488;
-    --faint: #6d665c;
-    --line: rgba(244, 239, 230, 0.12);
-    --card: rgba(26, 23, 20, 0.78);
-    --accent: #ff6a4a;
-    --accent-soft: rgba(255, 106, 74, 0.16);
-    --shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-    --font: "Segoe UI", "Avenir Next", "Helvetica Neue", sans-serif;
-    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  }
-
-  * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body {
-    margin: 0;
-    color: var(--ink);
-    font-family: var(--font);
-    background: var(--bg);
-    min-height: 100%;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-  }
-
-  .atmosphere {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background:
-      radial-gradient(900px 520px at 15% -10%, var(--accent-soft), transparent 60%),
-      radial-gradient(700px 480px at 110% 110%, rgba(140, 164, 255, 0.08), transparent 55%),
-      radial-gradient(500px 400px at 70% 20%, rgba(62, 207, 178, 0.05), transparent 50%);
-    transition: background 0.6s ease;
-  }
-
-  .grain {
-    position: fixed;
-    inset: -20%;
-    pointer-events: none;
-    opacity: 0.18;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-    mix-blend-mode: overlay;
-  }
-
-  .app {
-    position: relative;
-    width: min(440px, calc(100vw - 32px));
-    padding: 28px 28px 24px;
-    border-radius: 28px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow);
-    backdrop-filter: blur(18px);
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 22px;
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    letter-spacing: 0.18em;
-    font-size: 12px;
-    font-weight: 650;
-    text-transform: uppercase;
-  }
-
-  .brand i {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 4px var(--accent-soft);
-    display: block;
-  }
-
-  .icon-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--ink);
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    transition: background 0.2s, border-color 0.2s, color 0.2s;
-  }
-  .icon-btn:hover { background: rgba(244, 239, 230, 0.06); }
-  .icon-btn[aria-pressed="false"] { color: var(--faint); }
-  .icon-btn svg { width: 18px; height: 18px; }
-  .icon-btn .off { display: none; }
-  .icon-btn.is-muted .on { display: none; }
-  .icon-btn.is-muted .off { display: block; }
-
-  .modes {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 6px;
-    padding: 5px;
-    border-radius: 16px;
-    background: rgba(0, 0, 0, 0.28);
-    border: 1px solid var(--line);
-  }
-
-  .modes button {
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    padding: 10px 6px;
-    border-radius: 12px;
-    cursor: pointer;
-    transition: color 0.2s, background 0.2s;
-  }
-  .modes button[aria-pressed="true"] {
-    background: var(--accent-soft);
-    color: var(--ink);
-  }
-  .modes button:hover { color: var(--ink); }
-
-  .dial {
-    position: relative;
-    width: 280px;
-    height: 280px;
-    margin: 28px auto 8px;
-  }
-
-  .dial svg {
-    width: 100%;
-    height: 100%;
-    transform: rotate(-90deg);
-  }
-
-  .track {
-    fill: none;
-    stroke: rgba(244, 239, 230, 0.08);
-    stroke-width: 8;
-  }
-
-  .progress {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 8;
-    stroke-linecap: round;
-    transition: stroke 0.45s ease;
-    filter: drop-shadow(0 0 8px var(--accent-soft));
-  }
-
-  .face {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
-
-  .time {
-    font-family: var(--serif);
-    font-size: 76px;
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 0.9;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .phase {
-    color: var(--muted);
-    font-size: 13px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .session {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    color: var(--muted);
-    font-size: 13px;
-    margin-bottom: 22px;
-  }
-
-  .pips { display: flex; gap: 7px; }
-  .pips span {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: rgba(244, 239, 230, 0.16);
-  }
-  .pips span.on { background: var(--accent); }
-
-  .controls {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .primary, .ghost {
-    font: inherit;
-    cursor: pointer;
-    border-radius: 999px;
-    height: 52px;
-  }
-
-  .primary {
-    flex: 1;
-    border: 0;
-    background: var(--ink);
-    color: #16130f;
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    transition: transform 0.15s ease, opacity 0.15s;
-  }
-  .primary:hover { transform: translateY(-1px); }
-  .primary:active { transform: translateY(0); }
-
-  .ghost {
-    padding: 0 22px;
-    background: transparent;
-    color: var(--ink);
-    border: 1px solid var(--line);
-    font-weight: 600;
-  }
-  .ghost:hover { background: rgba(244, 239, 230, 0.06); }
-
-  footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 22px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-    color: var(--faint);
-    font-size: 13px;
-  }
-
-  footer button {
-    background: none;
-    border: 0;
-    color: var(--muted);
-    font: inherit;
-    cursor: pointer;
-    padding: 0;
-  }
-  footer button:hover { color: var(--ink); }
-
-  .settings {
-    display: none;
-    margin-top: 16px;
-    padding-top: 4px;
-  }
-  .settings.open { display: grid; gap: 10px; }
-
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .row span { color: var(--muted); font-size: 14px; }
-
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .stepper button {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 18px;
-    cursor: pointer;
-  }
-  .stepper button:hover { background: rgba(244, 239, 230, 0.06); }
-  .stepper b {
-    min-width: 28px;
-    text-align: center;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .toast {
-    position: fixed;
-    left: 50%;
-    bottom: 28px;
-    transform: translateX(-50%) translateY(12px);
-    background: var(--ink);
-    color: #16130f;
-    padding: 12px 18px;
-    border-radius: 999px;
-    font-weight: 650;
-    font-size: 14px;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.3s, transform 0.3s;
-  }
-  .toast.show {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-
-  .done .progress { animation: pulse 1s ease; }
-  @keyframes pulse {
-    0% { filter: drop-shadow(0 0 0 var(--accent)); }
-    40% { filter: drop-shadow(0 0 16px var(--accent)); }
-    100% { filter: drop-shadow(0 0 8px var(--accent-soft)); }
-  }
-
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-  }
-
-  @media (max-width: 420px) {
-    .time { font-size: 64px; }
-    .dial { width: 240px; height: 240px; }
-    .modes button { font-size: 12px; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .done .progress, .progress, .toast, .atmosphere { transition: none; animation: none; }
-  }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeoChron — Тренировочный хронометр</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #100e0c;
+      --card: #181512;
+      --card-border: #2a2521;
+      --text: #f4efe6;
+      --muted: #a69b8e;
+      --accent-sw: #38bdf8;
+      --accent-work: #ff6a4a;
+      --accent-rest: #34d399;
+      --danger: #ff6a4a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; }
+    body {
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 14px 22px 12px;
+    }
+    button { font: inherit; }
+    .app-shell {
+      width: min(100%, 1050px);
+      height: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto auto;
+      gap: 10px;
+    }
+    header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 0 2px 8px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .brand { display: flex; align-items: baseline; gap: 9px; }
+    .brand h1 {
+      font-size: 1.3rem;
+      font-weight: 750;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+    .brand span {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+    .voice-panel {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      padding: 3px 4px 3px 10px;
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      background: var(--card);
+    }
+    .voice-btn {
+      background: #211b17;
+      color: var(--text);
+      border: 1px solid #393029;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 650;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .voice-btn.listening {
+      background: rgba(255, 106, 74, 0.13);
+      border-color: var(--danger);
+      color: #ffab96;
+      box-shadow: 0 0 14px rgba(255, 106, 74, 0.15);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #72675d; }
+    .voice-btn.listening .dot { background: var(--danger); animation: pulse 1.1s infinite; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.5; }
+    }
+    .voice-log {
+      font-size: 0.68rem;
+      color: var(--muted);
+      max-width: 250px;
+      min-width: 0;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .triangle-arena {
+      --dial-size: clamp(150px, min(34vh, 30vw), 265px);
+      width: 100%;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, var(--dial-size));
+      grid-template-rows: repeat(2, var(--dial-size));
+      align-content: center;
+      justify-content: center;
+      justify-items: center;
+    }
+    .top-node {
+      grid-column: 1 / 3;
+      grid-row: 1;
+      justify-self: center;
+    }
+    .bottom-nodes {
+      grid-column: 1 / 3;
+      grid-row: 2;
+      width: calc(var(--dial-size) + var(--dial-size));
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, var(--dial-size));
+      justify-items: center;
+      align-items: center;
+      transform: translateY(-13.3974596%);
+    }
+    .dial-card {
+      --dial-accent: var(--accent-sw);
+      position: relative;
+      width: var(--dial-size);
+      aspect-ratio: 1 / 1;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      overflow: hidden;
+      background: var(--card);
+      text-align: center;
+      isolation: isolate;
+      transition: box-shadow 0.25s ease, background 0.25s ease;
+    }
+    #card-t1 { --dial-accent: var(--accent-work); }
+    #card-t2 { --dial-accent: var(--accent-rest); }
+    .dial-card::before {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border: 1px solid var(--card-border);
+      border-radius: 50%;
+      z-index: -1;
+    }
+    .dial-card.active-sw { box-shadow: 0 0 38px rgba(56, 189, 248, 0.28); }
+    .dial-card.active-rest {
+      --dial-accent: var(--accent-rest);
+      box-shadow: 0 0 30px rgba(52, 211, 153, 0.14);
+      background: radial-gradient(circle, rgba(52, 211, 153, 0.07), var(--card) 70%);
+    }
+    .dial-card.active-work {
+      --dial-accent: var(--accent-work);
+      box-shadow: 0 0 30px rgba(255, 106, 74, 0.15);
+      background: radial-gradient(circle, rgba(255, 106, 74, 0.08), var(--card) 70%);
+    }
+    .dial-ring {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+    .ring-track, .ring-progress {
+      fill: none;
+      stroke-width: 2;
+      vector-effect: non-scaling-stroke;
+    }
+    .ring-track {
+      stroke: var(--dial-accent);
+      opacity: 0.24;
+      filter: drop-shadow(0 0 2px var(--dial-accent));
+    }
+    .ring-progress {
+      stroke: var(--dial-accent);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 100;
+      stroke-dashoffset: 100;
+      opacity: 0.48;
+      filter: drop-shadow(0 0 2px var(--dial-accent));
+      transition: stroke-dashoffset 0.45s ease, stroke 0.25s ease;
+    }
+    .dial-card.active-sw .ring-progress,
+    .dial-card.active-work .ring-progress,
+    .dial-card.active-rest .ring-progress {
+      opacity: 1;
+      filter: drop-shadow(0 0 6px var(--dial-accent));
+    }
+    .dial-title {
+      position: absolute;
+      top: 17%;
+      left: 15%;
+      right: 15%;
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.8px;
+      line-height: 1.3;
+      text-transform: uppercase;
+    }
+    .dial-card.active-work .dial-title { color: #ff9a83; }
+    .dial-card.active-rest .dial-title { color: #74e6b8; }
+    .dial-card.active-sw .dial-title { color: #f6c361; }
+    .time-display {
+      position: absolute;
+      top: 39%;
+      left: 5%;
+      right: 5%;
+      font-variant-numeric: tabular-nums;
+      font-family: "Consolas", monospace;
+      font-size: clamp(1.35rem, 3.4vh, 1.8rem);
+      font-weight: 700;
+      letter-spacing: -1px;
+      user-select: none;
+    }
+    .top-node .dial-title { top: 25%; }
+    .top-node .time-display {
+      top: 43%;
+      font-size: clamp(1.65rem, 4.2vh, 2.2rem);
+    }
+    .setter-grid {
+      position: absolute;
+      left: 9%;
+      right: 9%;
+      bottom: 22%;
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+    }
+    .unit-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+      padding: 3px 4px;
+      border: 1px solid #302922;
+      border-radius: 7px;
+      background: rgba(16, 14, 12, 0.72);
+    }
+    .unit-box span { font-size: 0.52rem; color: var(--muted); text-transform: uppercase; }
+    .unit-btns { display: flex; gap: 3px; }
+    .mini-btn {
+      background: #29221c;
+      color: var(--text);
+      border: 1px solid #3a3027;
+      width: 21px;
+      height: 19px;
+      border-radius: 5px;
+      font-weight: 700;
+      font-size: 0.75rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: #403328; }
+    .presets {
+      position: absolute;
+      left: 12%;
+      right: 12%;
+      bottom: 12%;
+      display: flex;
+      justify-content: center;
+      gap: 2px;
+    }
+    .preset-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid #342d27;
+      padding: 3px 5px;
+      border-radius: 6px;
+      font-size: 0.52rem;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .preset-btn:hover { color: var(--text); border-color: #74604e; }
+    .controls-block {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      padding: 6px 9px;
+      border-radius: 12px;
+    }
+    .row-label {
+      font-size: 0.62rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-right: 2px;
+      font-weight: 700;
+    }
+    .ctrl-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid #393029;
+      background: #211b17;
+      color: var(--text);
+      font-size: 0.69rem;
+      font-weight: 650;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s, border-color 0.2s;
+    }
+    .ctrl-btn:hover { background: #30271f; border-color: #564536; }
+    .ctrl-btn:active { transform: scale(0.97); }
+    .btn-sw-start { color: #ffc568; border-color: #78501b; background: #352614; }
+    .btn-seq { color: #ff9a83; border-color: #67392d; background: #301d18; }
+    .btn-par { color: #74e6b8; border-color: #285742; background: #172a21; }
+    .btn-stop { color: #ff8973; border-color: #5b332b; background: #2c1c18; }
+    .round-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-left: 7px;
+      border-left: 1px solid #393029;
+    }
+    .round-control {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .round-control-label { color: var(--muted); font-size: 0.6rem; }
+    .round-btn {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border: 1px solid #393029;
+      border-radius: 6px;
+      background: #211b17;
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .round-btn:hover { background: #30271f; border-color: #564536; }
+    .round-value {
+      min-width: 1.4em;
+      color: var(--text);
+      font-size: 0.68rem;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    .round-badge {
+      background: #211b17;
+      border: 1px solid #393029;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #e8b66d;
+    }
+    .hints {
+      font-size: 0.62rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.4;
+    }
+    .hints strong { color: #d8c6ae; font-weight: 600; }
+    @media (max-width: 760px) {
+      .brand span { display: none; }
+      .voice-btn { white-space: nowrap; }
+      .voice-log { max-width: 145px; }
+    }
+    @media (max-width: 600px) {
+      body { padding: 10px 10px 8px; }
+      .app-shell { gap: 7px; }
+      .brand { gap: 6px; }
+      .brand h1 { font-size: 1.12rem; }
+      .brand span { font-size: 0.52rem; letter-spacing: 0.7px; }
+      .voice-panel { gap: 5px; padding-left: 5px; }
+      .voice-btn { padding: 5px 8px; font-size: 0.64rem; }
+      .voice-log { max-width: 112px; font-size: 0.59rem; }
+      .triangle-arena { --dial-size: clamp(142px, min(23vh, 43vw), 200px); }
+      .dial-title { left: 16%; right: 16%; font-size: 0.52rem; letter-spacing: 0.5px; }
+      .time-display { font-size: clamp(1.12rem, 3.1vh, 1.5rem); }
+      .top-node .time-display { font-size: clamp(1.4rem, 3.8vh, 1.8rem); }
+      .unit-box { padding: 2px; }
+      .unit-box span { font-size: 0.44rem; }
+      .mini-btn { width: 15px; height: 14px; }
+      .setter-grid { bottom: 24%; }
+      .preset-btn { padding: 2px 4px; font-size: 0.49rem; }
+      .btn-row { gap: 4px; padding: 5px 6px; }
+      .ctrl-btn { padding: 5px 7px; font-size: 0.62rem; }
+      .row-label, .round-control-label { font-size: 0.54rem; }
+      .round-btn { width: 18px; height: 18px; }
+      .round-bar { gap: 4px; }
+      .round-bar { padding-left: 5px; }
+      .round-badge { padding: 3px 5px; font-size: 0.59rem; }
+      .hints { font-size: 0.54rem; }
+    }
+    @media (max-height: 650px) {
+      body { padding-top: 7px; padding-bottom: 6px; }
+      .app-shell { gap: 5px; }
+      .triangle-arena { --dial-size: clamp(138px, min(28vh, 34vw), 196px); }
+      .dial-title { top: 20%; left: 16%; right: 16%; font-size: 0.48rem; letter-spacing: 0.35px; line-height: 1.2; }
+      .top-node .dial-title { top: 24%; }
+      .time-display { top: 33%; font-size: clamp(0.9rem, 2.6vh, 1.2rem); }
+      .setter-grid { bottom: 32%; gap: 3px; }
+      .unit-box { gap: 1px; }
+      .unit-box span { font-size: 0.42rem; }
+      .mini-btn { width: 17px; height: 14px; font-size: 0.68rem; }
+      .presets { bottom: 18%; left: 9%; right: 9%; }
+      .preset-btn { padding: 2px 3px; font-size: 0.46rem; }
+      .controls-block { gap: 4px; }
+      .hints { font-size: 0.55rem; }
+    }
+    @media (max-width: 360px) {
+      body { padding-right: 6px; padding-left: 6px; }
+      .triangle-arena { --dial-size: min(44vw, 158px); }
+      .dial-title { font-size: 0.46rem; letter-spacing: 0.3px; }
+      .setter-grid { left: 7%; right: 7%; gap: 3px; }
+      .presets { left: 6%; right: 6%; gap: 2px; }
+      .preset-btn { padding: 2px 3px; font-size: 0.46rem; }
+      .voice-log { max-width: 86px; }
+    }
+  </style>
 </head>
 <body>
-  <div class="atmosphere" id="atmosphere"></div>
-  <div class="grain"></div>
-
-  <main class="app">
+  <div class="app-shell">
     <header>
-      <div class="brand"><i></i> Pomodoro</div>
-      <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Звук включён" title="Звук">
-        <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 10v4h3l5 4V6L7 10H4z"/>
-          <path d="M16 9.5a3.5 3.5 0 010 5"/>
-          <path d="M18.2 7.2a6.5 6.5 0 010 9.6"/>
-        </svg>
-        <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 10v4h3l5 4V6L7 10H4z"/>
-          <path d="M17 10l4 4M21 10l-4 4"/>
-        </svg>
-      </button>
+      <div class="brand">
+        <h1>NeoChron</h1>
+        <span>Тренировочный хронометр</span>
+      </div>
+      <div class="voice-panel">
+        <button id="voiceToggle" class="voice-btn" type="button">
+          <span class="dot"></span>
+          <span id="voiceBtnText">Голос: ВЫКЛ</span>
+        </button>
+        <div id="voiceLog" class="voice-log">Нажмите для голосовых команд</div>
+      </div>
     </header>
 
-    <div class="modes" role="tablist" aria-label="Режим">
-      <button type="button" data-mode="focus" aria-pressed="true">Фокус</button>
-      <button type="button" data-mode="short" aria-pressed="false">Перерыв</button>
-      <button type="button" data-mode="long" aria-pressed="false">Длинный</button>
-    </div>
+    <main class="triangle-arena">
+      <section id="card-sw" class="dial-card top-node" aria-label="Секундомер">
+        <svg class="dial-ring" viewBox="0 0 240 240" aria-hidden="true">
+          <circle class="ring-track" cx="120" cy="120" r="118"></circle>
+          <circle id="progress-sw" class="ring-progress" cx="120" cy="120" r="118" pathLength="100"></circle>
+        </svg>
+        <div class="dial-title">Секундомер · общее время</div>
+        <div id="display-sw" class="time-display">00:00:00</div>
+      </section>
 
-    <div class="dial" id="dial">
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <circle class="track" cx="60" cy="60" r="52"></circle>
-        <circle class="progress" id="ring" cx="60" cy="60" r="52"></circle>
-      </svg>
-      <div class="face">
-        <div class="time" id="time">25:00</div>
-        <div class="phase" id="phase">Фокус</div>
+      <section class="bottom-nodes" aria-label="Интервальные таймеры">
+        <div id="card-t1" class="dial-card">
+          <svg class="dial-ring" viewBox="0 0 240 240" aria-hidden="true">
+            <circle class="ring-track" cx="120" cy="120" r="118"></circle>
+            <circle id="progress-t1" class="ring-progress" cx="120" cy="120" r="118" pathLength="100"></circle>
+          </svg>
+          <div class="dial-title">Таймер 1 - Работа / Подход</div>
+          <div id="display-t1" class="time-display">00:05:00</div>
+          <div class="setter-grid">
+            <div class="unit-box">
+              <span>Часы</span>
+              <div class="unit-btns">
+                <button class="mini-btn" aria-label="Уменьшить часы работы" onclick="adjustTime(1, 'h', -1)">−</button>
+                <button class="mini-btn" aria-label="Увеличить часы работы" onclick="adjustTime(1, 'h', 1)">+</button>
+              </div>
+            </div>
+            <div class="unit-box">
+              <span>Мин</span>
+              <div class="unit-btns">
+                <button class="mini-btn" aria-label="Уменьшить минуты работы" onclick="adjustTime(1, 'm', -1)">−</button>
+                <button class="mini-btn" aria-label="Увеличить минуты работы" onclick="adjustTime(1, 'm', 1)">+</button>
+              </div>
+            </div>
+            <div class="unit-box">
+              <span>Сек</span>
+              <div class="unit-btns">
+                <button class="mini-btn" aria-label="Уменьшить секунды работы" onclick="adjustTime(1, 's', -1)">−</button>
+                <button class="mini-btn" aria-label="Увеличить секунды работы" onclick="adjustTime(1, 's', 1)">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="presets">
+            <button class="preset-btn" onclick="setPreset(1, 30)">30с</button>
+            <button class="preset-btn" onclick="setPreset(1, 60)">1м</button>
+            <button class="preset-btn" onclick="setPreset(1, 180)">3м</button>
+            <button class="preset-btn" onclick="setPreset(1, 300)">5м</button>
+          </div>
+        </div>
+
+        <div id="card-t2" class="dial-card">
+          <svg class="dial-ring" viewBox="0 0 240 240" aria-hidden="true">
+            <circle class="ring-track" cx="120" cy="120" r="118"></circle>
+            <circle id="progress-t2" class="ring-progress" cx="120" cy="120" r="118" pathLength="100"></circle>
+          </svg>
+          <div class="dial-title">Таймер 2 - Отдых / Пауза</div>
+          <div id="display-t2" class="time-display">00:01:00</div>
+          <div class="setter-grid">
+            <div class="unit-box">
+              <span>Часы</span>
+              <div class="unit-btns">
+                <button class="mini-btn" aria-label="Уменьшить часы отдыха" onclick="adjustTime(2, 'h', -1)">−</button>
+                <button class="mini-btn" aria-label="Увеличить часы отдыха" onclick="adjustTime(2, 'h', 1)">+</button>
+              </div>
+            </div>
+            <div class="unit-box">
+              <span>Мин</span>
+              <div class="unit-btns">
+                <button class="mini-btn" aria-label="Уменьшить минуты отдыха" onclick="adjustTime(2, 'm', -1)">−</button>
+                <button class="mini-btn" aria-label="Увеличить минуты отдыха" onclick="adjustTime(2, 'm', 1)">+</button>
+              </div>
+            </div>
+            <div class="unit-box">
+              <span>Сек</span>
+              <div class="unit-btns">
+                <button class="mini-btn" aria-label="Уменьшить секунды отдыха" onclick="adjustTime(2, 's', -1)">−</button>
+                <button class="mini-btn" aria-label="Увеличить секунды отдыха" onclick="adjustTime(2, 's', 1)">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="presets">
+            <button class="preset-btn" onclick="setPreset(2, 15)">15с</button>
+            <button class="preset-btn" onclick="setPreset(2, 30)">30с</button>
+            <button class="preset-btn" onclick="setPreset(2, 60)">1м</button>
+            <button class="preset-btn" onclick="setPreset(2, 120)">2м</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="controls-block" aria-label="Управление таймерами">
+      <div class="btn-row">
+        <span class="row-label">Секундомер</span>
+        <button class="ctrl-btn btn-sw-start" onclick="swStart()">Старт</button>
+        <button class="ctrl-btn btn-stop" onclick="swStop()">Стоп</button>
+        <button class="ctrl-btn" onclick="swReset()">Сброс</button>
       </div>
-    </div>
 
-    <div class="session">
-      <div class="pips" id="pips" aria-hidden="true">
-        <span></span><span></span><span></span><span></span>
-      </div>
-      <span id="sessionLabel">сессия 1 из 4</span>
-    </div>
-
-    <div class="controls">
-      <button class="primary" id="toggle" type="button">Старт</button>
-      <button class="ghost" id="reset" type="button">Сброс</button>
-    </div>
-
-    <footer>
-      <span id="today">сегодня · 0</span>
-      <button type="button" id="settingsBtn" aria-expanded="false">Настройки</button>
-    </footer>
-
-    <div class="settings" id="settings">
-      <div class="row">
-        <span>Фокус, мин</span>
-        <div class="stepper">
-          <button type="button" data-key="focus" data-dir="-1" aria-label="Меньше фокус">−</button>
-          <b id="min-focus">25</b>
-          <button type="button" data-key="focus" data-dir="1" aria-label="Больше фокус">+</button>
+      <div class="btn-row">
+        <span class="row-label">Таймеры</span>
+        <button class="ctrl-btn btn-par" onclick="timersStartParallel()">Параллельно</button>
+        <button class="ctrl-btn btn-seq" onclick="timersStartSequential()">Последовательно</button>
+        <button class="ctrl-btn btn-stop" onclick="timersStop()">Стоп</button>
+        <button class="ctrl-btn" onclick="timersRepeat()">Повтор</button>
+        <div class="round-bar">
+          <div class="round-control" aria-label="Целевое количество подходов">
+            <span class="round-control-label">Подходов:</span>
+            <button class="round-btn" type="button" aria-label="Уменьшить число подходов" onclick="adjustTargetRounds(-1)">−</button>
+            <span id="targetRoundValue" class="round-value">5</span>
+            <button class="round-btn" type="button" aria-label="Увеличить число подходов" onclick="adjustTargetRounds(1)">+</button>
+          </div>
+          <div class="round-badge">Раунд: <span id="roundCount">1 / 5</span></div>
         </div>
       </div>
-      <div class="row">
-        <span>Короткий перерыв</span>
-        <div class="stepper">
-          <button type="button" data-key="short" data-dir="-1" aria-label="Меньше короткий перерыв">−</button>
-          <b id="min-short">5</b>
-          <button type="button" data-key="short" data-dir="1" aria-label="Больше короткий перерыв">+</button>
-        </div>
-      </div>
-      <div class="row">
-        <span>Длинный перерыв</span>
-        <div class="stepper">
-          <button type="button" data-key="long" data-dir="-1" aria-label="Меньше длинный перерыв">−</button>
-          <b id="min-long">15</b>
-          <button type="button" data-key="long" data-dir="1" aria-label="Больше длинный перерыв">+</button>
-        </div>
-      </div>
-    </div>
-  </main>
+    </section>
 
-  <div class="toast" id="toast" role="status"></div>
+    <p class="hints">
+      Команды: <strong>«секундомер старт / стоп / сброс»</strong> · <strong>«таймер старт / стоп / повтор»</strong> · <strong>«параллельно»</strong> · <strong>«последовательно»</strong>
+    </p>
+  </div>
 
-<script>
-const MODES = {
-  focus: { label: "Фокус", accent: "#ff6a4a", soft: "rgba(255, 106, 74, 0.18)" },
-  short: { label: "Перерыв", accent: "#3ecfb2", soft: "rgba(62, 207, 178, 0.18)" },
-  long:  { label: "Длинный", accent: "#8aa4ff", soft: "rgba(138, 164, 255, 0.18)" }
-};
-
-const LIMITS = { focus: [1, 90], short: [1, 30], long: [1, 60] };
-const DEFAULTS = { focus: 25, short: 5, long: 15 };
-
-const ring = document.getElementById("ring");
-const C = 2 * Math.PI * 52;
-ring.style.strokeDasharray = String(C);
-
-const els = {
-  time: document.getElementById("time"),
-  phase: document.getElementById("phase"),
-  toggle: document.getElementById("toggle"),
-  reset: document.getElementById("reset"),
-  pips: document.getElementById("pips"),
-  sessionLabel: document.getElementById("sessionLabel"),
-  today: document.getElementById("today"),
-  toast: document.getElementById("toast"),
-  dial: document.getElementById("dial"),
-  soundBtn: document.getElementById("soundBtn"),
-  settings: document.getElementById("settings"),
-  settingsBtn: document.getElementById("settingsBtn")
-};
-
-const state = {
-  mode: "focus",
-  minutes: load("pomodoro-minutes", DEFAULTS),
-  remaining: 0,
-  running: false,
-  endAt: 0,
-  timer: 0,
-  round: 0,
-  sound: load("pomodoro-sound", true),
-  today: loadToday(),
-  audio: null
-};
-
-state.remaining = state.minutes.focus * 60;
-applySoundButton();
-paint();
-
-function load(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw == null ? fallback : JSON.parse(raw);
-  } catch (e) {
-    return fallback;
-  }
-}
-
-function save(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
-}
-
-function loadToday() {
-  const data = load("pomodoro-today", { date: "", count: 0 });
-  const today = new Date().toISOString().slice(0, 10);
-  if (data.date !== today) return { date: today, count: 0 };
-  return data;
-}
-
-function fmt(total) {
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
-}
-
-function paint() {
-  const meta = MODES[state.mode];
-  const total = state.minutes[state.mode] * 60;
-  const left = state.remaining;
-  const elapsedRatio = total === 0 ? 1 : 1 - left / total;
-
-  els.time.textContent = fmt(left);
-  els.phase.textContent = meta.label;
-  ring.style.strokeDashoffset = String(C * elapsedRatio);
-  document.documentElement.style.setProperty("--accent", meta.accent);
-  document.documentElement.style.setProperty("--accent-soft", meta.soft);
-
-  document.querySelectorAll(".modes button").forEach((btn) => {
-    btn.setAttribute("aria-pressed", String(btn.dataset.mode === state.mode));
-  });
-
-  const inCycle = state.round % 4;
-  const cycleDone = state.mode === "long" && inCycle === 0 && state.round > 0;
-  const filled = cycleDone ? 4 : inCycle;
-  [...els.pips.children].forEach((pip, i) => pip.classList.toggle("on", i < filled));
-  els.sessionLabel.textContent = cycleDone
-    ? "цикл завершён"
-    : state.mode === "focus"
-      ? "сессия " + (inCycle + 1) + " из 4"
-      : "сделано " + inCycle + " из 4";
-  els.today.textContent = "сегодня · " + state.today.count;
-  els.toggle.textContent = state.running ? "Пауза" : "Старт";
-  document.title = state.running || left !== total
-    ? fmt(left) + " — " + meta.label
-    : "Pomodoro";
-
-  ["focus", "short", "long"].forEach((key) => {
-    document.getElementById("min-" + key).textContent = String(state.minutes[key]);
-  });
-}
-
-function unlockAudio() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return null;
-  if (!state.audio) state.audio = new Ctx();
-  if (state.audio.state === "suspended") state.audio.resume();
-  return state.audio;
-}
-
-function chime() {
-  if (!state.sound) return;
-  const ctx = unlockAudio();
-  if (!ctx) return;
-  const notes = [523.25, 659.25, 783.99, 1046.5];
-  const now = ctx.currentTime + 0.02;
-  notes.forEach((freq, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    const start = now + i * 0.16;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.22, start + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.85);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + 0.9);
-  });
-}
-
-function showToast(text) {
-  els.toast.textContent = text;
-  els.toast.classList.add("show");
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => els.toast.classList.remove("show"), 2600);
-}
-
-function start() {
-  if (state.running) return;
-  unlockAudio();
-  state.running = true;
-  state.endAt = Date.now() + state.remaining * 1000;
-  state.timer = setInterval(tick, 200);
-  paint();
-}
-
-function pause() {
-  if (!state.running) return;
-  tick();
-  state.running = false;
-  clearInterval(state.timer);
-  paint();
-}
-
-function tick() {
-  const left = Math.max(0, Math.round((state.endAt - Date.now()) / 1000));
-  state.remaining = left;
-  paint();
-  if (left <= 0) finish();
-}
-
-function finish() {
-  clearInterval(state.timer);
-  state.running = false;
-  state.remaining = 0;
-  paint();
-  chime();
-  els.dial.classList.add("done");
-  setTimeout(() => els.dial.classList.remove("done"), 1000);
-
-  if (state.mode === "focus") {
-    state.round += 1;
-    state.today.count += 1;
-    save("pomodoro-today", state.today);
-    const longBreak = state.round % 4 === 0;
-    showToast(longBreak ? "Четыре сессии. Длинный перерыв." : "Фокус завершён. Короткий перерыв.");
-    setMode(longBreak ? "long" : "short", false);
-  } else {
-    showToast("Перерыв окончен. Время фокуса.");
-    setMode("focus", false);
-  }
-}
-
-function setMode(mode, manual) {
-  if (state.running) pause();
-  state.mode = mode;
-  state.remaining = state.minutes[mode] * 60;
-  if (manual && mode === "focus") {
-    /* keep round */
-  }
-  paint();
-}
-
-function reset() {
-  pause();
-  state.remaining = state.minutes[state.mode] * 60;
-  paint();
-}
-
-function applySoundButton() {
-  els.soundBtn.setAttribute("aria-pressed", String(state.sound));
-  els.soundBtn.setAttribute("aria-label", state.sound ? "Звук включён" : "Звук выключен");
-  els.soundBtn.classList.toggle("is-muted", !state.sound);
-}
-
-els.toggle.addEventListener("click", () => {
-  if (state.running) pause();
-  else start();
-});
-
-els.reset.addEventListener("click", reset);
-
-document.querySelectorAll(".modes button").forEach((btn) => {
-  btn.addEventListener("click", () => setMode(btn.dataset.mode, true));
-});
-
-els.soundBtn.addEventListener("click", () => {
-  state.sound = !state.sound;
-  save("pomodoro-sound", state.sound);
-  applySoundButton();
-  if (state.sound) chime();
-});
-
-els.settingsBtn.addEventListener("click", () => {
-  const open = els.settings.classList.toggle("open");
-  els.settingsBtn.setAttribute("aria-expanded", String(open));
-});
-
-document.querySelectorAll(".stepper button").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const key = btn.dataset.key;
-    const [min, max] = LIMITS[key];
-    const next = Math.min(max, Math.max(min, state.minutes[key] + Number(btn.dataset.dir)));
-    state.minutes[key] = next;
-    save("pomodoro-minutes", state.minutes);
-    if (!state.running && state.mode === key) {
-      state.remaining = next * 60;
+  <script>
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
     }
-    paint();
-  });
-});
 
-document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && e.target === document.body) {
-    e.preventDefault();
-    els.toggle.click();
-  }
-});
-</script>
+    function playTone(freq, duration, type = 'sine', delay = 0) {
+      ensureAudio();
+      const now = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.25, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    function playCountdownBeep() { playTone(660, 0.14, 'triangle', 0); }
+    function playFinishGong() {
+      playTone(880, 0.22, 'sine', 0);
+      playTone(1174.66, 0.45, 'sine', 0.18);
+    }
+    function playWorkoutFinish() {
+      [523.25, 659.25, 783.99].forEach((frequency, index) => {
+        const delay = index * 0.56;
+        playTone(frequency, 0.32, 'sine', delay);
+        playTone(frequency * 1.5, 0.62, 'sine', delay + 0.1);
+      });
+    }
+
+    function formatHMS(totalSeconds) {
+      const s = Math.max(0, Math.floor(totalSeconds));
+      const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const secs = String(s % 60).padStart(2, '0');
+      return `${hrs}:${mins}:${secs}`;
+    }
+
+    function updateRingProgress(id, progress) {
+      const ring = document.getElementById(id);
+      ring.style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, progress)));
+    }
+
+    let swSeconds = 0;
+    let swInterval = null;
+
+    function updateSwUI() {
+      document.getElementById('display-sw').textContent = formatHMS(swSeconds);
+      document.getElementById('card-sw').classList.toggle('active-sw', swInterval !== null);
+      updateRingProgress('progress-sw', (swSeconds % 60) / 60 * 100);
+    }
+
+    function swStart() {
+      ensureAudio();
+      if (swInterval) return;
+      swInterval = setInterval(() => { swSeconds++; updateSwUI(); }, 1000);
+      updateSwUI();
+    }
+
+    function swStop() {
+      clearInterval(swInterval);
+      swInterval = null;
+      updateSwUI();
+    }
+
+    function swReset() {
+      swStop();
+      swSeconds = 0;
+      updateSwUI();
+    }
+
+    let t1Initial = 300;
+    let t2Initial = 60;
+    let t1Remaining = t1Initial;
+    let t2Remaining = t2Initial;
+    let timerMode = 'sequential';
+    let activePhase = null;
+    let timerInterval = null;
+    let roundNumber = 1;
+    let targetRounds = 5;
+
+    function updateRoundUI() {
+      document.getElementById('targetRoundValue').textContent = targetRounds;
+      document.getElementById('roundCount').textContent = `${roundNumber} / ${targetRounds}`;
+    }
+
+    function updateTimersUI() {
+      document.getElementById('display-t1').textContent = formatHMS(t1Remaining);
+      document.getElementById('display-t2').textContent = formatHMS(t2Remaining);
+      updateRoundUI();
+
+      const card1 = document.getElementById('card-t1');
+      const card2 = document.getElementById('card-t2');
+      card1.classList.toggle('active-work', timerInterval !== null && (activePhase === 't1' || (activePhase === 'parallel' && t1Remaining > 0)));
+      card2.classList.toggle('active-rest', timerInterval !== null && (activePhase === 't2' || (activePhase === 'parallel' && t2Remaining > 0)));
+      updateRingProgress('progress-t1', t1Initial > 0 ? t1Remaining / t1Initial * 100 : 0);
+      updateRingProgress('progress-t2', t2Initial > 0 ? t2Remaining / t2Initial * 100 : 0);
+    }
+
+    function resetRoundProgressWhenStopped() {
+      if (timerInterval) return;
+      roundNumber = 1;
+      t1Remaining = t1Initial;
+      t2Remaining = t2Initial;
+      activePhase = null;
+    }
+
+    function adjustTargetRounds(delta) {
+      const minimum = timerInterval ? roundNumber : 1;
+      targetRounds = Math.max(minimum, Math.min(99, targetRounds + delta));
+      resetRoundProgressWhenStopped();
+      updateTimersUI();
+    }
+
+    function adjustTime(timerNum, unit, delta) {
+      if (timerInterval) return;
+      const mult = unit === 'h' ? 3600 : unit === 'm' ? 60 : 1;
+      if (timerNum === 1) {
+        t1Initial = Math.max(0, Math.min(359999, t1Initial + delta * mult));
+        t1Remaining = t1Initial;
+      } else {
+        t2Initial = Math.max(0, Math.min(359999, t2Initial + delta * mult));
+        t2Remaining = t2Initial;
+      }
+      updateTimersUI();
+    }
+
+    function setPreset(timerNum, seconds) {
+      if (timerInterval) timersStop();
+      if (timerNum === 1) { t1Initial = seconds; t1Remaining = seconds; }
+      else { t2Initial = seconds; t2Remaining = seconds; }
+      updateTimersUI();
+    }
+
+    function timersStop() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      updateTimersUI();
+    }
+
+    function completeTimerRound() {
+      if (t1Initial + t2Initial > 0 && roundNumber < targetRounds) {
+        roundNumber++;
+        t1Remaining = t1Initial;
+        t2Remaining = t2Initial;
+        activePhase = timerMode === 'parallel'
+          ? 'parallel'
+          : (t1Remaining > 0 ? 't1' : 't2');
+        updateTimersUI();
+        return true;
+      }
+
+      activePhase = null;
+      timersStop();
+      if (roundNumber >= targetRounds && t1Initial + t2Initial > 0) {
+        playWorkoutFinish();
+      }
+      updateTimersUI();
+      return false;
+    }
+
+    function timersStartParallel() {
+      ensureAudio();
+      timersStop();
+      timerMode = 'parallel';
+      activePhase = 'parallel';
+      if (t1Remaining === 0 && t2Remaining === 0) {
+        t1Remaining = t1Initial;
+        t2Remaining = t2Initial;
+      }
+      if (t1Remaining === 0 && t2Remaining === 0) {
+        activePhase = null;
+        updateTimersUI();
+        return;
+      }
+      updateTimersUI();
+
+      timerInterval = setInterval(() => {
+        let anyRunning = false;
+        let roundFinished = false;
+        if (t1Remaining > 0) {
+          t1Remaining--;
+          anyRunning = true;
+          if (t1Remaining > 0 && t1Remaining <= 3) playCountdownBeep();
+          if (t1Remaining === 0) roundFinished = true;
+        }
+        if (t2Remaining > 0) {
+          t2Remaining--;
+          anyRunning = true;
+          if (t2Remaining > 0 && t2Remaining <= 3) playCountdownBeep();
+          if (t2Remaining === 0) roundFinished = true;
+        }
+        if (roundFinished) playFinishGong();
+        updateTimersUI();
+        if (!anyRunning || (t1Remaining === 0 && t2Remaining === 0)) {
+          completeTimerRound();
+        }
+      }, 1000);
+      updateTimersUI();
+    }
+
+    function timersStartSequential() {
+      ensureAudio();
+      timersStop();
+      timerMode = 'sequential';
+      if (t1Remaining === 0 && t2Remaining === 0) {
+        t1Remaining = t1Initial;
+        t2Remaining = t2Initial;
+      }
+      if (!activePhase || activePhase === 'parallel') {
+        activePhase = t1Remaining > 0 ? 't1' : 't2';
+      }
+      if (t1Remaining === 0 && t2Remaining === 0) {
+        activePhase = null;
+        updateTimersUI();
+        return;
+      }
+      updateTimersUI();
+
+      timerInterval = setInterval(() => {
+        if (activePhase === 't1') {
+          if (t1Remaining > 0) {
+            t1Remaining--;
+            if (t1Remaining > 0 && t1Remaining <= 3) playCountdownBeep();
+            if (t1Remaining === 0) {
+              playFinishGong();
+              if (t2Remaining > 0) {
+                activePhase = 't2';
+              } else {
+                completeTimerRound();
+              }
+            }
+          } else if (t2Remaining > 0) {
+            activePhase = 't2';
+          } else {
+            completeTimerRound();
+          }
+        } else if (activePhase === 't2') {
+          if (t2Remaining > 0) {
+            t2Remaining--;
+            if (t2Remaining > 0 && t2Remaining <= 3) playCountdownBeep();
+            if (t2Remaining === 0) {
+              playFinishGong();
+              completeTimerRound();
+            }
+          } else if (t1Remaining > 0) {
+            activePhase = 't1';
+          } else {
+            completeTimerRound();
+          }
+        }
+        updateTimersUI();
+      }, 1000);
+      updateTimersUI();
+    }
+
+    function timersRepeat() {
+      timersStop();
+      t1Remaining = t1Initial;
+      t2Remaining = t2Initial;
+      roundNumber = 1;
+      activePhase = null;
+      updateTimersUI();
+      if (timerMode === 'parallel') {
+        timersStartParallel();
+      } else {
+        timersStartSequential();
+      }
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const voiceToggle = document.getElementById('voiceToggle');
+    const voiceBtnText = document.getElementById('voiceBtnText');
+    const voiceLog = document.getElementById('voiceLog');
+    let recognition = null;
+    let voiceEnabled = false;
+    let voiceRestartTimer = null;
+    let lastVoiceAction = null;
+    let lastVoiceActionAt = 0;
+    const voiceCommandDebounceMs = 1200;
+
+    function hasVoiceSecureOrigin() {
+      const protocol = window.location.protocol;
+      const hostname = (window.location.hostname || '').toLowerCase();
+      const isVsCodePreview = typeof window.acquireVsCodeApi === 'function'
+        || protocol.startsWith('vscode-')
+        || hostname.includes('vscode-webview');
+      const isLocalhost = hostname === 'localhost'
+        || hostname === 'localhost.'
+        || hostname === '127.0.0.1'
+        || hostname === '::1'
+        || hostname === '[::1]'
+        || hostname.endsWith('.localhost');
+
+      return !isVsCodePreview && (protocol === 'https:' || (protocol === 'http:' && isLocalhost));
+    }
+
+    function setVoiceMessage(message) {
+      voiceLog.textContent = message;
+    }
+
+    function updateVoiceUI() {
+      voiceToggle.classList.toggle('listening', voiceEnabled);
+      voiceBtnText.textContent = voiceEnabled ? 'Голос: ВКЛ' : 'Голос: ВЫКЛ';
+    }
+
+    function runVoiceCommand(transcript) {
+      const command = transcript.toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/[.,!?;:]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const words = command.split(' ');
+      const hasAny = (prefixes) => prefixes.some((prefix) => words.some((word) => word.startsWith(prefix)));
+      const hasStopwatch = hasAny(['секундомер']);
+      const hasTimer = hasAny(['таймер']);
+      let action = null;
+
+      if (hasAny(['параллел'])) {
+        action = 'parallel';
+      } else if (hasAny(['последоват'])) {
+        action = 'sequential';
+      } else if (hasStopwatch && hasAny(['старт', 'запуст', 'нача', 'включ', 'пуск'])) {
+        action = 'stopwatch-start';
+      } else if (hasStopwatch && hasAny(['стоп', 'останов', 'пауза'])) {
+        action = 'stopwatch-stop';
+      } else if (hasStopwatch && hasAny(['сброс', 'обнул'])) {
+        action = 'stopwatch-reset';
+      } else if (hasTimer && hasAny(['стоп', 'останов', 'пауза'])) {
+        action = 'timer-stop';
+      } else if (hasTimer && hasAny(['повтор', 'занов', 'сначала'])) {
+        action = 'timer-repeat';
+      } else if (hasTimer && hasAny(['старт', 'запуст', 'нача', 'включ', 'пуск'])) {
+        action = 'timer-start';
+      }
+
+      if (!action) {
+        setVoiceMessage(`Команда не распознана: «${transcript}»`);
+        return;
+      }
+
+      const now = Date.now();
+      if (action === lastVoiceAction && now - lastVoiceActionAt < voiceCommandDebounceMs) {
+        setVoiceMessage(`Повтор команды пропущен: «${transcript}»`);
+        return;
+      }
+
+      lastVoiceAction = action;
+      lastVoiceActionAt = now;
+      setVoiceMessage(`Распознано: «${transcript}»`);
+
+      if (action === 'parallel') timersStartParallel();
+      else if (action === 'sequential') timersStartSequential();
+      else if (action === 'stopwatch-start') swStart();
+      else if (action === 'stopwatch-stop') swStop();
+      else if (action === 'stopwatch-reset') swReset();
+      else if (action === 'timer-stop') timersStop();
+      else if (action === 'timer-repeat') timersRepeat();
+      else if (action === 'timer-start') {
+        if (timerMode === 'parallel') timersStartParallel();
+        else timersStartSequential();
+      }
+    }
+
+    function startRecognition() {
+      if (!voiceEnabled || !recognition) return;
+      try {
+        recognition.start();
+      } catch (error) {
+        if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+          voiceEnabled = false;
+          updateVoiceUI();
+          setVoiceMessage('Для голоса откройте в Edge/Chrome по HTTPS или localhost');
+        } else if (error.name !== 'InvalidStateError') {
+          setVoiceMessage(`Не удалось запустить распознавание: ${error.message}`);
+        }
+      }
+    }
+
+    function toggleVoiceControl() {
+      if (!hasVoiceSecureOrigin()) {
+        setVoiceMessage('Для голоса откройте в Edge/Chrome по HTTPS или localhost');
+        return;
+      }
+
+      if (!SpeechRecognition) {
+        setVoiceMessage('Распознавание речи не поддерживается этим браузером');
+        return;
+      }
+
+      if (voiceEnabled) {
+        voiceEnabled = false;
+        clearTimeout(voiceRestartTimer);
+        recognition.stop();
+        updateVoiceUI();
+        setVoiceMessage('Голосовое управление выключено');
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.lang = 'ru-RU';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        let interimTranscript = '';
+        const firstResultIndex = Number.isInteger(event.resultIndex) ? event.resultIndex : 0;
+        for (let index = firstResultIndex; index < event.results.length; index++) {
+          const result = event.results[index];
+          const transcript = result[0].transcript.trim();
+          if (result.isFinal && transcript) {
+            runVoiceCommand(transcript);
+          } else {
+            interimTranscript += `${transcript} `;
+          }
+        }
+        if (interimTranscript.trim()) {
+          setVoiceMessage(`Слышу: «${interimTranscript.trim()}»`);
+        }
+      };
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          voiceEnabled = false;
+          updateVoiceUI();
+          setVoiceMessage('Для голоса откройте в Edge/Chrome по HTTPS или localhost');
+        } else {
+          setVoiceMessage(`Ошибка распознавания: ${event.error}`);
+        }
+      };
+      recognition.onstart = () => setVoiceMessage('Слушаю русские команды…');
+      recognition.onend = () => {
+        if (voiceEnabled) {
+          clearTimeout(voiceRestartTimer);
+          voiceRestartTimer = setTimeout(startRecognition, 250);
+        }
+      };
+
+      voiceEnabled = true;
+      updateVoiceUI();
+      setVoiceMessage('Слушаю русские команды…');
+      ensureAudio();
+      startRecognition();
+    }
+
+    voiceToggle.addEventListener('click', toggleVoiceControl);
+    updateSwUI();
+    updateTimersUI();
+    if (!hasVoiceSecureOrigin()) {
+      setVoiceMessage('Для голоса откройте в Edge/Chrome по HTTPS или localhost');
+    }
+  </script>
 </body>
 </html>
